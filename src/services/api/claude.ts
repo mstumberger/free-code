@@ -2995,13 +2995,13 @@ export function accumulateUsage(
   messageUsage: Readonly<NonNullableUsage>,
 ): NonNullableUsage {
   return {
-    input_tokens: totalUsage.input_tokens + messageUsage.input_tokens,
+    input_tokens: (totalUsage.input_tokens ?? 0) + (messageUsage.input_tokens ?? 0),
     cache_creation_input_tokens:
-      totalUsage.cache_creation_input_tokens +
-      messageUsage.cache_creation_input_tokens,
+      (totalUsage.cache_creation_input_tokens ?? 0) +
+      (messageUsage.cache_creation_input_tokens ?? 0),
     cache_read_input_tokens:
-      totalUsage.cache_read_input_tokens + messageUsage.cache_read_input_tokens,
-    output_tokens: totalUsage.output_tokens + messageUsage.output_tokens,
+      (totalUsage.cache_read_input_tokens ?? 0) + (messageUsage.cache_read_input_tokens ?? 0),
+    output_tokens: (totalUsage.output_tokens ?? 0) + (messageUsage.output_tokens ?? 0),
     server_tool_use: {
       web_search_requests:
         totalUsage.server_tool_use.web_search_requests +

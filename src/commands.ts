@@ -173,6 +173,9 @@ import env from './commands/env/index.js'
 import exit from './commands/exit/index.js'
 import exportCommand from './commands/export/index.js'
 import model from './commands/model/index.js'
+import provider from './commands/provider/index.js'
+import benchmark from './commands/benchmark/index.js'
+import hotswap from './commands/hotswap/index.js'
 import tag from './commands/tag/index.js'
 import outputStyle from './commands/output-style/index.js'
 import remoteEnv from './commands/remote-env/index.js'
@@ -288,6 +291,9 @@ const COMMANDS = memoize((): Command[] => [
   mobile,
   model,
   outputStyle,
+  provider,
+  benchmark,
+  hotswap,
   remoteEnv,
   plugin,
   pr_comments,

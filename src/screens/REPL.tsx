@@ -72,6 +72,10 @@ import { buildEffectiveSystemPrompt } from '../utils/systemPrompt.js';
 import { getSystemContext, getUserContext } from '../context.js';
 import { getMemoryFiles } from '../utils/claudemd.js';
 import { startBackgroundHousekeeping } from '../utils/backgroundHousekeeping.js';
+import { startWebViewServer, stopWebViewServer, setInjectMessageCallback, setAbortQueryCallback, setStateProvider, setCommandListProvider, setModelListProvider, setProviderInfoProvider, setSetModelHandler, setSetProviderHandler, setConfigGetProvider, setConfigSetHandler, setSkillListProvider, broadcast } from '../services/webview/index.js';
+import { getFreeCodeConfig, saveFreeCodeConfig } from '../utils/freeCodeConfig.js';
+import { getAPIProvider, getAvailableProviders, switchProvider } from '../utils/model/providers.js';
+import { getCachedCopilotModelOptions } from '../services/api/copilot-fetch-adapter.js';
 import { getTotalCost, saveCurrentSessionCosts, resetCostState, getStoredSessionCosts } from '../cost-tracker.js';
 import { useCostSummary } from '../costHook.js';
 import { useFpsMetrics } from '../context/fpsMetrics.js';
@@ -1182,6 +1186,109 @@ export function REPL({
     registerLeaderToolUseConfirmQueue(setToolUseConfirmQueue);
     return () => unregisterLeaderToolUseConfirmQueue();
   }, [setToolUseConfirmQueue]);
+
+  // ── WebView initialization ──────────────────────────────────────────
+  // Ref for webview to call into onSubmit. Populated after onSubmitRef is defined.
+  const webviewSubmitRef = useRef<(text: string) => void>(() => {});
+
+  useEffect(() => {
+    const webviewCfg = getFreeCodeConfig().webviewConfig;
+    if (webviewCfg?.enabled === false) return;
+
+    // Wire message injection
+    setInjectMessageCallback((text: string) => {
+      webviewSubmitRef.current(text);
+    });
+
+    // State provider for real-time WebSocket updates
+    setStateProvider(() => ({
+      messages: [],
+      model: mainLoopModel,
+      provider: getAPIProvider(),
+      status: isLoading ? 'busy' : 'idle',
+    }));
+
+    // Command list provider (exclude terminal-only commands)
+    const terminalOnlyCommands = new Set(['skills', 'mobile', 'stickers', 'doctor'])
+    setCommandListProvider(() =>
+      commands
+        .filter(c => !terminalOnlyCommands.has(c.name) && !c.isHidden)
+        .map(c => ({
+          name: c.name,
+          description: c.description ?? '',
+          argumentHint: c.argumentHint,
+        }))
+    );
+
+    // Model list provider
+    setModelListProvider(() =>
+      getCachedCopilotModelOptions().map(m => ({
+        id: m.value,
+        name: m.label,
+        description: m.description,
+      }))
+    );
+
+    // Provider info
+    setProviderInfoProvider(() => {
+      const providers = getAvailableProviders();
+      return {
+        current: getAPIProvider(),
+        providers: providers.map(p => p.provider),
+      };
+    });
+
+    // Set model handler
+    setSetModelHandler((model: string) => {
+      webviewSubmitRef.current(`/model ${model}`);
+    });
+
+    // Set provider handler
+    setSetProviderHandler((provider: string) => {
+      switchProvider(provider as any);
+    });
+
+    // Config get provider (safe fields only)
+    setConfigGetProvider(() => {
+      const cfg = getFreeCodeConfig();
+      return {
+        activeProvider: cfg.activeProvider,
+        skillModelMap: cfg.skillModelMap,
+        providerModelMap: cfg.providerModelMap,
+        webviewConfig: cfg.webviewConfig
+          ? { port: cfg.webviewConfig.port, tunnel: cfg.webviewConfig.tunnel }
+          : undefined,
+      };
+    });
+
+    // Config set handler
+    setConfigSetHandler((updates: Record<string, unknown>) => {
+      saveFreeCodeConfig(c => ({ ...c, ...updates }));
+    });
+
+    // Skill list provider
+    setSkillListProvider(() =>
+      commands
+        .filter(c => c.type === 'prompt' && !c.isHidden)
+        .map(c => ({ name: c.name, description: c.description ?? '' }))
+    );
+
+    // Abort query handler - sends ESC signal to cancel current query
+    setAbortQueryCallback(() => {
+      abortControllerRef.current?.abort('user-cancel-from-web');
+    });
+
+    // Start the server
+    void startWebViewServer({
+      port: webviewCfg?.port,
+      tunnel: webviewCfg?.tunnel,
+    });
+
+    return () => {
+      stopWebViewServer();
+    };
+  }, [commands, mainLoopModel, isLoading]);
+
   const [messages, rawSetMessages] = useState<MessageType[]>(initialMessages ?? []);
   const messagesRef = useRef(messages);
   // Stores the willowMode variant that was shown (or false if no hint shown).
@@ -1222,6 +1329,16 @@ export function REPL({
       }
     }
     rawSetMessages(next);
+    // Broadcast new messages to webview
+    try {
+      const delta = next.length - prev.length;
+      if (delta > 0) {
+        const added = next.slice(-delta);
+        for (const msg of added) {
+          broadcast({ type: 'message', data: msg });
+        }
+      }
+    } catch {}
   }, []);
   // Capture the baseline message count alongside the placeholder text so
   // the render can hide it once displayedMessages grows past the baseline.
@@ -1467,6 +1584,10 @@ export function REPL({
   const onStreamingText = useCallback((f: (current: string | null) => string | null) => {
     if (!showStreamingText) return;
     setStreamingText(f);
+    // Broadcast streaming text to web UI
+    try {
+      broadcast({ type: 'streaming_text', data: f(null) });
+    } catch {}
   }, [showStreamingText]);
 
   // Hide the in-progress source line so text streams line-by-line, not
@@ -2646,10 +2767,20 @@ export function REPL({
       // spinner animation) and apiMetricsRef (endResponseLength/lastTokenTime
       // for OTPS). No separate metrics update needed here.
       setResponseLength(length => length + newContent.length);
-    }, setStreamMode, setStreamingToolUses, tombstonedMessage => {
+    }, setStreamMode, (updateFn) => {
+      const updated = updateFn(setStreamingToolUses);
+      try {
+        broadcast({ type: 'streaming_tool_uses', data: updated });
+      } catch {}
+    }, tombstonedMessage => {
       setMessages(oldMessages => oldMessages.filter(m => m !== tombstonedMessage));
       void removeTranscriptMessage(tombstonedMessage.uuid);
-    }, setStreamingThinking, metrics => {
+    }, (updateFn) => {
+      const updated = updateFn(setStreamingThinking);
+      try {
+        broadcast({ type: 'streaming_thinking', data: updated });
+      } catch {}
+    }, metrics => {
       const now = Date.now();
       const baseline = responseLengthRef.current;
       apiMetricsRef.current.push({
@@ -3615,6 +3746,16 @@ export function REPL({
   // old REPL scopes can be GC'd — saves ~35MB over a 1000-turn session.
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
+
+  // Wire webview submit ref to the current onSubmit
+  webviewSubmitRef.current = (text: string) => {
+    void onSubmitRef.current(text, {
+      setCursorOffset: () => {},
+      clearBuffer: () => {},
+      resetHistory: () => {},
+    });
+  };
+
   const handleOpenRateLimitOptions = useCallback(() => {
     void onSubmitRef.current('/rate-limit-options', {
       setCursorOffset: () => {},

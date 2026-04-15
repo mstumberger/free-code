@@ -1,7 +1,40 @@
-# Codex API Support: Feature Parity & UI Overhaul
+# Changelog
 
-## Summary
-This pull request introduces full feature parity and explicit UI support for the OpenAI Codex backend (`chatgpt.com/backend-api/codex/responses`). The codebase is now entirely backend-agnostic and smoothly transitions between Anthropic Claude and OpenAI Codex schemas based on current authentication, without losing features like reasoning animations, token billing, or multi-modal visual inputs.
+## [3.0.0] - 2026-04-16
+
+### Web UI Enhancements
+
+- **Markdown Rendering**: Web UI now properly renders markdown including bold, italic, code blocks, links, and line breaks
+- **Streaming Messages**: Added real-time streaming support showing:
+  - Text generation as the AI responds
+  - Tool use with live parameter updates
+  - Thinking blocks showing AI reasoning
+- **Cancel Button**: Added cancel button (✕) to abort queries from web UI, equivalent to ESC key in CLI
+- **Command Name in Resume Hint**: Resume command now uses actual CLI binary name instead of hardcoded "claude --resume"
+
+### Bug Fixes
+
+- **No More Automatic Model Switching**: Fixed Copilot provider to NOT automatically fall back to different models when requested model fails. Returns clear error with available alternatives instead.
+- **Fixed Duplicate Messages**: Web UI no longer shows duplicate entries when sending messages
+- **ESC Key Navigation**: ESC key now returns to chat panel from other panels in web UI
+- **Filtered Internal Info**: Removed technical details like "Base directory for this skill" from web UI display
+
+### External Skills Integration
+
+- **Andrej Karpathy Skills**: Added support for `andrej-karpathy-skills` repository
+- **Claude Meta Skills**: Added support for `claude-meta-skill` repository
+- **Mempalace Plugin**: Added support for `mempalace` memory palace plugin
+- **/external-skills Command**: New command to manage external skill repositories (install, update, list, uninstall)
+
+### Model Support
+
+- **Expanded Copilot Models**: Increased available Copilot models from ~10 to ~30, organized by provider and capability
+- **Better Model Sorting**: Added `copilotModelSortKey()` for intelligent model organization
+- **Model Mapping Improvements**: Claude models now pass through directly to Copilot API without forced mapping
+
+---
+
+# Codex API Support: Feature Parity & UI Overhaul
 
 ## Key Changes
 

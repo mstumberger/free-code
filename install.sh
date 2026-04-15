@@ -143,6 +143,31 @@ link_binary() {
 }
 
 # -------------------------------------------------------------------
+# External Skills
+# -------------------------------------------------------------------
+
+install_external_skills() {
+  # Check if user wants to install external skills
+  # Default to yes if running interactively, skip if in CI
+  if [ -t 0 ] && [ "${SKIP_EXTERNAL_SKILLS:-}" != "1" ]; then
+    echo ""
+    info "External skill repositories are available (Andrej Karpathy skills, Meta skills, Mempalace, etc.)"
+    printf "${YELLOW}Install them now?${RESET} [Y/n] "
+    read -r answer
+    if [[ ! "$answer" =~ ^[Nn]$ ]]; then
+      info "Installing external skills..."
+      cd "$INSTALL_DIR"
+      # Use the CLI to install default external skills
+      if "$INSTALL_DIR/cli-dev" /external-skills install-default 2>/dev/null; then
+        ok "External skills installed"
+      else
+        warn "External skills installation failed (will be available on first run)"
+      fi
+    fi
+  fi
+}
+
+# -------------------------------------------------------------------
 # Main
 # -------------------------------------------------------------------
 
@@ -159,6 +184,7 @@ clone_repo
 install_deps
 build_binary
 link_binary
+install_external_skills
 
 echo ""
 printf "${GREEN}${BOLD}  Installation complete!${RESET}\n"

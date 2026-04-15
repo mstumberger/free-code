@@ -41,11 +41,72 @@ Then run `free-code` and use the `/login` command to authenticate with your pref
 - [Build](#build)
 - [Usage](#usage)
 - [Experimental Features](#experimental-features)
+- [Changelog](#changelog)
 - [Project Structure](#project-structure)
 - [Tech Stack](#tech-stack)
 - [IPFS Mirror](#ipfs-mirror)
 - [Contributing](#contributing)
 - [License](#license)
+
+---
+
+## Changelog
+
+### v3.0.0 - Major Release: Copilot Provider & Web REPL (2026-04-16)
+
+**🆕 New Skills (v3.0 Power Tools):**
+
+- **`/yolo`** — Full autonomous execution mode. Give it a task and it ships end-to-end without asking questions. Launches parallel scout + planner agents, implements everything, verifies, and auto-fixes failures.
+- **`/speedrun`** — Races 3 AI strategies (Speed, Quality, Creative) against each other in parallel, then synthesizes the best solution from all three.
+- **`/architect`** — Generates a complete architecture document (component diagrams, type definitions, data flow, testing strategy) before any code is written.
+- **`/ghost`** — Silent codebase guardian. Launches 4 parallel audit agents (Security, Performance, Breaking Changes, Dependencies) with severity-rated findings and auto-fixes for critical issues.
+- **`/rescue`** — Emergency recovery mode. Diagnoses broken builds/tests, finds recovery points via git reflog, and presents three recovery options (surgical fix, partial rollback, nuclear reset).
+- **`/context-bomb`** — Deep 4-agent parallel codebase analysis that pre-loads maximum project understanding for smarter subsequent queries.
+- **`/preflight`** — Pre-commit quality gate with 5 parallel checks (lint, types, tests, docs, git hygiene). Shows ✅/❌ checklist and auto-fixes what it can.
+
+**🆕 New Commands:**
+
+- **`/benchmark`** — Session performance dashboard showing provider, model, cost, uptime, and memory usage.
+- **`/hotswap` (`/hs`)** — One-command provider+model switching. Examples: `/hs copilot:gpt-4.1`, `/hs claude:opus`, `/hs gh`.
+
+**New Provider Features:**
+- **GitHub Copilot Provider**: Full support for GitHub Copilot as an API backend
+  - OAuth authentication via GitHub device code flow (no API keys needed)
+  - Dynamic model list fetching from `api.githubcopilot.com/models`
+  - Support for GPT-4.1, GPT-4.1 Mini, o4 Mini, o3 Mini, Claude Sonnet 4, Gemini models
+  - Per-model-family mapping (opus → o4-mini, sonnet → gpt-4.1, haiku → gpt-4.1-mini)
+  - Per-skill/subagent model overrides (plan mode uses o3-mini)
+  - Auto-switches to Copilot after login
+
+- **Runtime Provider Switching**: New `/provider` command for switching providers without restart
+  - Interactive provider picker: `/provider`
+  - Direct switching: `/provider copilot`, `/provider anthropic`, etc.
+  - Provider and model preferences persisted in `~/.free-code.json`
+
+- **Web-Based REPL**: Added web interface with real-time WebSocket updates
+  - WebSocket server for live state synchronization
+  - Message injection from web interface to terminal
+  - Real-time command list, model list, and provider info updates
+  - Configurable via `webviewConfig` in user settings
+
+- **External Skills System**: Community skill repository support
+  - Install external skill collections from GitHub repositories
+  - Default repositories: Andrej Karpathy Skills, Claude Meta Skills, Mempalace
+  - Commands: `/external-skills list`, `install`, `update`, `uninstall`
+  - Skills stored in `~/.claude/external-skills/repos/`
+
+**Technical Changes:**
+- New `CopilotPayloadManager` for handling different model types (Claude, OpenAI, Codex, Gemini)
+- Enhanced OAuth flows supporting GitHub Copilot authentication
+- WebView server infrastructure with state providers and command handlers
+- Updated provider registry supporting 6 providers (was 5)
+- New utility functions for provider management and model mapping
+
+**Infrastructure:**
+- Added `.idea/` to `.gitignore`
+- Updated install script with new dependencies
+- Enhanced package.json with Copilot-related dependencies
+- New external skills system files (`src/skills/bundled/externalSkills.ts`, `src/skills/externalSkills.ts`)
 
 ---
 
@@ -77,7 +138,7 @@ Claude Code ships with 88 feature flags gated behind `bun:bundle` compile-time s
 
 ## Model Providers
 
-free-code supports **five API providers** out of the box. Set the corresponding environment variable to switch providers -- no code changes needed.
+free-code supports **six API providers** out of the box. Set the corresponding environment variable to switch providers -- or use `/provider` to switch at runtime.
 
 ### Anthropic (Direct API) -- Default
 
@@ -103,6 +164,41 @@ Use OpenAI's Codex models for code generation. Requires a Codex subscription.
 export CLAUDE_CODE_USE_OPENAI=1
 free-code
 ```
+
+### GitHub Copilot
+
+Use GitHub Copilot as a backend with any Copilot subscription (Individual, Business, or Enterprise). No API costs — uses your existing Copilot subscription.
+
+| Model | ID |
+|---|---|
+| GPT-4.1 (default) | `gpt-4.1` |
+| GPT-4.1 Mini | `gpt-4.1-mini` |
+| GPT-4.1 Nano | `gpt-4.1-nano` |
+| o4 Mini | `o4-mini` |
+| o3 Mini | `o3-mini` |
+| Claude Sonnet 4 | `claude-sonnet-4-20250514` |
+| Gemini 2.5 Pro | `gemini-2.5-pro` |
+| Gemini 2.0 Flash | `gemini-2.0-flash` |
+
+Plus any additional models available through your Copilot Enterprise subscription.
+
+```bash
+# Via environment variable
+export CLAUDE_CODE_USE_COPILOT=1
+free-code
+
+# Or switch at runtime after login
+free-code
+/provider copilot
+```
+
+**Features:**
+- OAuth via GitHub device code flow — no API keys needed
+- Dynamic model list fetched from `api.githubcopilot.com/models`
+- Per-model-family mapping (e.g., `opus → o4-mini`, `sonnet → gpt-4.1`)
+- Per-skill/subagent model overrides (e.g., plan mode uses `o3-mini`)
+- Provider and model persisted in `~/.free-code.json`
+- Auto-switches to Copilot after login
 
 ### AWS Bedrock
 
@@ -152,10 +248,39 @@ Supports custom deployment IDs as model names.
 | Provider | Env Variable | Auth Method |
 |---|---|---|
 | Anthropic (default) | -- | `ANTHROPIC_API_KEY` or OAuth |
+| GitHub Copilot | `CLAUDE_CODE_USE_COPILOT=1` | GitHub OAuth (device code) |
 | OpenAI Codex | `CLAUDE_CODE_USE_OPENAI=1` | OAuth via OpenAI |
 | AWS Bedrock | `CLAUDE_CODE_USE_BEDROCK=1` | AWS credentials |
 | Google Vertex AI | `CLAUDE_CODE_USE_VERTEX=1` | `gcloud` ADC |
 | Anthropic Foundry | `CLAUDE_CODE_USE_FOUNDRY=1` | `ANTHROPIC_FOUNDRY_API_KEY` |
+
+### Runtime Provider Switching
+
+Switch providers without restarting using the `/provider` command:
+
+```
+/provider              # Interactive picker
+/provider copilot      # Switch directly
+```
+
+Model mapping and skill overrides are configured in `~/.free-code.json`:
+
+```json
+{
+  "activeProvider": "copilot",
+  "providerModelMap": {
+    "copilot": {
+      "opus": "o4-mini",
+      "sonnet": "gpt-4.1",
+      "haiku": "gpt-4.1-mini"
+    }
+  },
+  "skillModelMap": {
+    "plan": "o3-mini",
+    "explore": "gpt-4.1"
+  }
+}
+```
 
 ---
 
@@ -299,8 +424,8 @@ src/
   components/             # Ink/React terminal UI components
   hooks/                  # React hooks
   services/               # API clients, MCP, OAuth, analytics
-    api/                  # API client + Codex fetch adapter
-    oauth/                # OAuth flows (Anthropic + OpenAI)
+    api/                  # API client + Codex + Copilot fetch adapters
+    oauth/                # OAuth flows (Anthropic + OpenAI + GitHub Copilot)
   state/                  # App state store
   utils/                  # Utilities
     model/                # Model configs, providers, validation
@@ -324,7 +449,7 @@ src/
 | **Schema Validation** | Zod v4 |
 | **Code Search** | ripgrep (bundled) |
 | **Protocols** | MCP, LSP |
-| **APIs** | Anthropic Messages, OpenAI Codex, AWS Bedrock, Google Vertex AI |
+| **APIs** | Anthropic Messages, OpenAI Codex, GitHub Copilot, AWS Bedrock, Google Vertex AI |
 
 ---
 

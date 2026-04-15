@@ -8,6 +8,8 @@ import { getLayoutMode, calculateLayoutDimensions, calculateOptimalLeftWidth, fo
 import { truncate } from '../../utils/format.js';
 import { getDisplayPath } from '../../utils/file.js';
 import { Clawd } from './Clawd.js';
+import { getServerUrl } from '../../services/webview/index.js';
+import { getFreeCodeConfig } from '../../utils/freeCodeConfig.js';
 import { FeedColumn } from './FeedColumn.js';
 import { createRecentActivityFeed, createWhatsNewFeed, createProjectOnboardingFeed, createGuestPassesFeed } from './feedConfigs.js';
 import { getGlobalConfig, saveGlobalConfig } from 'src/utils/config.js';
@@ -43,6 +45,7 @@ import { useAppState } from '../../state/AppState.js';
 import { getEffortSuffix } from '../../utils/effort.js';
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js';
 import { renderModelSetting } from '../../utils/model/model.js';
+import { getDisplayModelName } from '../../utils/model/modelRouter.js';
 const LEFT_PANEL_MAX_WIDTH = 50;
 export function LogoV2() {
   const $ = _c(94);
@@ -157,7 +160,7 @@ export function LogoV2() {
   }
   useEffect(t7, t8);
   const model = useMainLoopModel();
-  const fullModelDisplayName = renderModelSetting(model);
+  const fullModelDisplayName = getDisplayModelName(renderModelSetting(model));
   const {
     version,
     cwd,
@@ -333,6 +336,11 @@ export function LogoV2() {
   const cwdAvailableWidth_0 = agentName ? LEFT_PANEL_MAX_WIDTH - 1 - stringWidth(agentName) - 3 : LEFT_PANEL_MAX_WIDTH;
   const truncatedCwd_0 = truncatePath(cwd, Math.max(cwdAvailableWidth_0, 10));
   const cwdLine = agentName ? `@${agentName} · ${truncatedCwd_0}` : truncatedCwd_0;
+  const webviewUrl = (() => {
+    const wcfg = getFreeCodeConfig().webviewConfig;
+    if (wcfg?.enabled === false) return null;
+    return getServerUrl() ?? (wcfg?.port ? `http://localhost:${wcfg.port}` : 'http://localhost:4567');
+  })();
   const optimalLeftWidth = calculateOptimalLeftWidth(welcomeMessage_0, cwdLine, modelLine);
   const {
     leftWidth,
@@ -383,72 +391,81 @@ export function LogoV2() {
   } else {
     t20 = $[50];
   }
-  let t21;
-  if ($[51] !== cwdLine) {
-    t21 = <Text dimColor={true}>{cwdLine}</Text>;
-    $[51] = cwdLine;
-    $[52] = t21;
+  let t20b;
+  if ($[51] !== webviewUrl) {
+    t20b = webviewUrl ? <Text color="cyan">⬡ {webviewUrl}</Text> : null;
+    $[51] = webviewUrl;
+    $[52] = t20b;
   } else {
-    t21 = $[52];
+    t20b = $[52];
+  }
+  let t21;
+  if ($[53] !== cwdLine) {
+    t21 = <Text dimColor={true}>{cwdLine}</Text>;
+    $[53] = cwdLine;
+    $[54] = t21;
+  } else {
+    t21 = $[54];
   }
   let t22;
-  if ($[53] !== t20 || $[54] !== t21) {
-    t22 = <Box flexDirection="column" alignItems="center">{t20}{t21}</Box>;
-    $[53] = t20;
-    $[54] = t21;
-    $[55] = t22;
+  if ($[55] !== t20 || $[56] !== t20b || $[57] !== t21) {
+    t22 = <Box flexDirection="column" alignItems="center">{t20}{t20b}{t21}</Box>;
+    $[55] = t20;
+    $[56] = t20b;
+    $[57] = t21;
+    $[58] = t22;
   } else {
-    t22 = $[55];
+    t22 = $[58];
   }
   let t23;
-  if ($[56] !== leftWidth || $[57] !== t18 || $[58] !== t22) {
+  if ($[59] !== leftWidth || $[60] !== t18 || $[61] !== t22) {
     t23 = <Box flexDirection="column" width={leftWidth} justifyContent="space-between" alignItems="center" minHeight={9}>{t18}{t19}{t22}</Box>;
-    $[56] = leftWidth;
-    $[57] = t18;
-    $[58] = t22;
-    $[59] = t23;
+    $[59] = leftWidth;
+    $[60] = t18;
+    $[61] = t22;
+    $[62] = t23;
   } else {
-    t23 = $[59];
+    t23 = $[62];
   }
   let t24;
-  if ($[60] !== layoutMode) {
+  if ($[63] !== layoutMode) {
     t24 = layoutMode === "horizontal" && <Box height="100%" borderStyle="single" borderColor="startupAccent" borderDimColor={true} borderTop={false} borderBottom={false} borderLeft={false} />;
-    $[60] = layoutMode;
-    $[61] = t24;
+    $[63] = layoutMode;
+    $[64] = t24;
   } else {
-    t24 = $[61];
+    t24 = $[64];
   }
   const t25 = layoutMode === "horizontal" && <FeedColumn feeds={showOnboarding ? [createProjectOnboardingFeed(getSteps()), createRecentActivityFeed(activities)] : showGuestPassesUpsell ? [createRecentActivityFeed(activities), createGuestPassesFeed()] : showOverageCreditUpsell ? [createRecentActivityFeed(activities), createOverageCreditFeed()] : [createRecentActivityFeed(activities), createWhatsNewFeed(changelog)]} maxWidth={rightWidth} />;
   let t26;
-  if ($[62] !== T2 || $[63] !== t15 || $[64] !== t23 || $[65] !== t24 || $[66] !== t25) {
+  if ($[65] !== T2 || $[66] !== t15 || $[67] !== t23 || $[68] !== t24 || $[69] !== t25) {
     t26 = <T2 flexDirection={t15} paddingX={t16} gap={t17}>{t23}{t24}{t25}</T2>;
-    $[62] = T2;
-    $[63] = t15;
-    $[64] = t23;
-    $[65] = t24;
-    $[66] = t25;
-    $[67] = t26;
+    $[65] = T2;
+    $[66] = t15;
+    $[67] = t23;
+    $[68] = t24;
+    $[69] = t25;
+    $[70] = t26;
   } else {
-    t26 = $[67];
+    t26 = $[70];
   }
   let t27;
-  if ($[68] !== T1 || $[69] !== t14 || $[70] !== t26) {
+  if ($[71] !== T1 || $[72] !== t14 || $[73] !== t26) {
     t27 = <T1 flexDirection={t11} borderStyle={t12} borderColor={t13} borderText={t14}>{t26}</T1>;
-    $[68] = T1;
-    $[69] = t14;
-    $[70] = t26;
-    $[71] = t27;
+    $[71] = T1;
+    $[72] = t14;
+    $[73] = t26;
+    $[74] = t27;
   } else {
-    t27 = $[71];
+    t27 = $[74];
   }
   let t28;
-  if ($[72] !== T0 || $[73] !== t27) {
+  if ($[75] !== T0 || $[76] !== t27) {
     t28 = <T0>{t27}</T0>;
-    $[72] = T0;
-    $[73] = t27;
-    $[74] = t28;
+    $[75] = T0;
+    $[76] = t27;
+    $[77] = t28;
   } else {
-    t28 = $[74];
+    t28 = $[77];
   }
   let t29;
   let t30;
@@ -456,72 +473,72 @@ export function LogoV2() {
   let t32;
   let t33;
   let t34;
-  if ($[75] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[78] === Symbol.for("react.memo_cache_sentinel")) {
     t29 = <VoiceModeNotice />;
     t30 = <Opus1mMergeNotice />;
     t31 = ChannelsNoticeModule && <ChannelsNoticeModule.ChannelsNotice />;
     t32 = isDebugMode() && <Box paddingLeft={2} flexDirection="column"><Text color="warning">Debug mode enabled</Text><Text dimColor={true}>Logging to: {isDebugToStdErr() ? "stderr" : getDebugLogPath()}</Text></Box>;
     t33 = <EmergencyTip />;
     t34 = process.env.CLAUDE_CODE_TMUX_SESSION && <Box paddingLeft={2} flexDirection="column"><Text dimColor={true}>tmux session: {process.env.CLAUDE_CODE_TMUX_SESSION}</Text><Text dimColor={true}>{process.env.CLAUDE_CODE_TMUX_PREFIX_CONFLICTS ? `Detach: ${process.env.CLAUDE_CODE_TMUX_PREFIX} ${process.env.CLAUDE_CODE_TMUX_PREFIX} d (press prefix twice - Claude uses ${process.env.CLAUDE_CODE_TMUX_PREFIX})` : `Detach: ${process.env.CLAUDE_CODE_TMUX_PREFIX} d`}</Text></Box>;
-    $[75] = t29;
-    $[76] = t30;
-    $[77] = t31;
-    $[78] = t32;
-    $[79] = t33;
-    $[80] = t34;
+    $[78] = t29;
+    $[79] = t30;
+    $[80] = t31;
+    $[81] = t32;
+    $[82] = t33;
+    $[83] = t34;
   } else {
-    t29 = $[75];
-    t30 = $[76];
-    t31 = $[77];
-    t32 = $[78];
-    t33 = $[79];
-    t34 = $[80];
+    t29 = $[78];
+    t30 = $[79];
+    t31 = $[80];
+    t32 = $[81];
+    t33 = $[82];
+    t34 = $[83];
   }
   let t35;
-  if ($[81] !== announcement || $[82] !== config) {
+  if ($[84] !== announcement || $[85] !== config) {
     t35 = announcement && <Box paddingLeft={2} flexDirection="column">{!process.env.IS_DEMO && config.oauthAccount?.organizationName && <Text dimColor={true}>Message from {config.oauthAccount.organizationName}:</Text>}<Text>{announcement}</Text></Box>;
-    $[81] = announcement;
-    $[82] = config;
-    $[83] = t35;
+    $[84] = announcement;
+    $[85] = config;
+    $[86] = t35;
   } else {
-    t35 = $[83];
+    t35 = $[86];
   }
   let t36;
-  if ($[84] !== showSandboxStatus) {
+  if ($[87] !== showSandboxStatus) {
     t36 = showSandboxStatus && <Box paddingLeft={2} flexDirection="column"><Text color="warning">Your bash commands will be sandboxed. Disable with /sandbox.</Text></Box>;
-    $[84] = showSandboxStatus;
-    $[85] = t36;
+    $[87] = showSandboxStatus;
+    $[88] = t36;
   } else {
-    t36 = $[85];
+    t36 = $[88];
   }
   let t37;
   let t38;
   let t39;
   let t40;
-  if ($[86] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[89] === Symbol.for("react.memo_cache_sentinel")) {
     t37 = false && !process.env.DEMO_VERSION && <Box paddingLeft={2} flexDirection="column"><Text dimColor={true}>Use /issue to report model behavior issues</Text></Box>;
     t38 = false && !process.env.DEMO_VERSION && <Box paddingLeft={2} flexDirection="column"><Text color="warning">[ANT-ONLY] Logs:</Text><Text dimColor={true}>API calls: {getDisplayPath(getDumpPromptsPath())}</Text><Text dimColor={true}>Debug logs: {getDisplayPath(getDebugLogPath())}</Text>{isDetailedProfilingEnabled() && <Text dimColor={true}>Startup Perf: {getDisplayPath(getStartupPerfLogPath())}</Text>}</Box>;
     t39 = false && <GateOverridesWarning />;
     t40 = false && <ExperimentEnrollmentNotice />;
-    $[86] = t37;
-    $[87] = t38;
-    $[88] = t39;
-    $[89] = t40;
+    $[89] = t37;
+    $[90] = t38;
+    $[91] = t39;
+    $[92] = t40;
   } else {
-    t37 = $[86];
-    t38 = $[87];
-    t39 = $[88];
-    t40 = $[89];
+    t37 = $[89];
+    t38 = $[90];
+    t39 = $[91];
+    t40 = $[92];
   }
   let t41;
-  if ($[90] !== t28 || $[91] !== t35 || $[92] !== t36) {
+  if ($[93] !== t28 || $[94] !== t35 || $[95] !== t36) {
     t41 = <>{t28}{t29}{t30}{t31}{t32}{t33}{t34}{t35}{t36}{t37}{t38}{t39}{t40}</>;
-    $[90] = t28;
-    $[91] = t35;
-    $[92] = t36;
-    $[93] = t41;
+    $[93] = t28;
+    $[94] = t35;
+    $[95] = t36;
+    $[96] = t41;
   } else {
-    t41 = $[93];
+    t41 = $[96];
   }
   return t41;
 }

@@ -12,8 +12,10 @@ import {
   getApiKeyFromApiKeyHelper,
   getClaudeAIOAuthTokens,
   getCodexOAuthTokens,
+  getCopilotOAuthTokens,
   isClaudeAISubscriber,
   isCodexSubscriber,
+  isCopilotSubscriber,
   refreshAndGetAwsCredentials,
   refreshGcpCredentialsIfNeeded,
 } from 'src/utils/auth.js'
@@ -36,6 +38,7 @@ import {
   isEnvTruthy,
 } from '../../utils/envUtils.js'
 import { createCodexFetch } from './codex-fetch-adapter.js'
+import { createCopilotFetch } from './copilot-fetch-adapter.js'
 
 /**
  * Environment variables for different client types:
@@ -314,6 +317,21 @@ export async function getAnthropicClient({
         apiKey: 'codex-placeholder', // SDK requires a key but the fetch adapter handles auth
         ...ARGS,
         fetch: codexFetch as unknown as typeof globalThis.fetch,
+        ...(isDebugToStdErr() && { logger: createStderrLogger() }),
+      }
+      return new Anthropic(clientConfig)
+    }
+  }
+
+  // ── Copilot (GitHub) provider via fetch adapter ───────────────────
+  if (isCopilotSubscriber()) {
+    const copilotTokens = getCopilotOAuthTokens()
+    if (copilotTokens?.apiToken) {
+      const copilotFetch = createCopilotFetch(copilotTokens.apiToken)
+      const clientConfig: ConstructorParameters<typeof Anthropic>[0] = {
+        apiKey: 'copilot-placeholder', // SDK requires a key but the fetch adapter handles auth
+        ...ARGS,
+        fetch: copilotFetch as unknown as typeof globalThis.fetch,
         ...(isDebugToStdErr() && { logger: createStderrLogger() }),
       }
       return new Anthropic(clientConfig)

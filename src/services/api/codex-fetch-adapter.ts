@@ -219,7 +219,7 @@ function translateMessages(
  * @param anthropicBody - The Anthropic request body to translate
  * @returns Object containing the translated Codex body and model
  */
-function translateToCodexBody(anthropicBody: Record<string, unknown>): {
+export function translateToCodexBody(anthropicBody: Record<string, unknown>): {
   codexBody: Record<string, unknown>
   codexModel: string
 } {
@@ -287,7 +287,7 @@ function formatSSE(event: string, data: string): string {
  * @param codexModel - The Codex model used for the request
  * @returns Transformed Response object with Anthropic-format stream
  */
-async function translateCodexStreamToAnthropic(
+export async function translateCodexStreamToAnthropic(
   codexResponse: Response,
   codexModel: string,
 ): Promise<Response> {
@@ -315,7 +315,21 @@ async function translateCodexStreamToAnthropic(
                 model: codexModel,
                 stop_reason: null,
                 stop_sequence: null,
-                usage: { input_tokens: 0, output_tokens: 0 },
+                usage: {
+                  input_tokens: 0,
+                  output_tokens: 0,
+                  cache_creation_input_tokens: 0,
+                  cache_read_input_tokens: 0,
+                  server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 },
+                  service_tier: 'standard',
+                  cache_creation: {
+                    ephemeral_1h_input_tokens: 0,
+                    ephemeral_5m_input_tokens: 0,
+                  },
+                  inference_geo: '',
+                  iterations: [],
+                  speed: 'standard',
+                },
               },
             }),
           ),
@@ -715,7 +729,12 @@ async function translateCodexStreamToAnthropic(
               invocationLatency: 0,
               firstByteLatency: 0,
             },
-            usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+            usage: {
+              input_tokens: inputTokens,
+              output_tokens: outputTokens,
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 0,
+            },
           }),
         ),
       ),

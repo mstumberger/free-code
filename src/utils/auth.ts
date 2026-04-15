@@ -1366,6 +1366,90 @@ export function clearCodexOAuthTokens(): void {
   })
 }
 
+// ── Copilot OAuth token storage ─────────────────────────────────────────────
+// GitHub Copilot tokens are stored in ~/.free-code.json (separate from
+// the upstream ~/.claude.json). The GitHub OAuth token is long-lived;
+// the Copilot API token is short-lived (~30 min) and auto-refreshed.
+
+import {
+  getFreeCodeConfig,
+  saveFreeCodeConfig,
+} from './freeCodeConfig.js'
+
+export type CopilotStoredTokens = {
+  githubToken: string
+  apiToken: string
+  expiresAt: number
+}
+
+/**
+ * Saves GitHub Copilot OAuth tokens to ~/.free-code.json.
+ */
+export function saveCopilotOAuthTokens(tokens: CopilotStoredTokens): void {
+  saveFreeCodeConfig((cfg) => ({
+    ...cfg,
+    copilotOAuth: {
+      githubToken: tokens.githubToken,
+      apiToken: tokens.apiToken,
+      expiresAt: tokens.expiresAt,
+    },
+  }))
+}
+
+/**
+ * Retrieves the stored Copilot OAuth tokens from ~/.free-code.json.
+ */
+export function getCopilotOAuthTokens(): CopilotStoredTokens | null {
+  const cfg = getFreeCodeConfig()
+  const stored = cfg.copilotOAuth
+  if (!stored?.githubToken || !stored?.apiToken || !stored?.expiresAt) {
+    return null
+  }
+  return {
+    githubToken: stored.githubToken,
+    apiToken: stored.apiToken,
+    expiresAt: stored.expiresAt,
+  }
+}
+
+/**
+ * Removes Copilot OAuth tokens from ~/.free-code.json (e.g., on logout).
+ */
+export function clearCopilotOAuthTokens(): void {
+  saveFreeCodeConfig((cfg) => {
+    const { copilotOAuth: _removed, ...rest } = cfg
+    return rest
+  })
+}
+
+/**
+ * Check if Copilot tokens exist (regardless of active provider).
+ * Used to detect available providers for switching.
+ */
+export function hasCopilotTokens(): boolean {
+  const tokens = getCopilotOAuthTokens()
+  return !!tokens?.githubToken
+}
+
+/**
+ * Check if Codex tokens exist (regardless of active provider).
+ */
+export function hasCodexTokens(): boolean {
+  const tokens = getCodexOAuthTokens()
+  return !!tokens?.accessToken
+}
+
+/**
+ * Check if the user is a Copilot subscriber (has valid Copilot tokens
+ * AND the Copilot provider is currently active).
+ */
+export function isCopilotSubscriber(): boolean {
+  if (getAPIProvider() !== 'copilot') {
+    return false
+  }
+  return hasCopilotTokens()
+}
+
 
 let lastCredentialsMtimeMs = 0
 

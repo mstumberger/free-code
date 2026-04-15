@@ -10,10 +10,12 @@ import { useKeybinding } from '../keybindings/useKeybinding.js';
 import { getSSLErrorHint } from '../services/api/errorUtils.js';
 import { sendNotification } from '../services/notifier.js';
 import { runCodexOAuthFlow } from '../services/oauth/codex-client.js';
+import { runCopilotOAuthFlow } from '../services/oauth/copilot-client.js';
 import { OAuthService } from '../services/oauth/index.js';
-import { getOauthAccountInfo, saveCodexOAuthTokens, validateForceLoginOrg } from '../utils/auth.js';
+import { getOauthAccountInfo, saveCodexOAuthTokens, saveCopilotOAuthTokens, validateForceLoginOrg } from '../utils/auth.js';
 import { logError } from '../utils/log.js';
 import { getSettings_DEPRECATED } from '../utils/settings/settings.js';
+import { switchProvider } from '../utils/model/providers.js';
 import { Select } from './CustomSelect/select.js';
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js';
 import { Spinner } from './Spinner.js';
@@ -86,6 +88,7 @@ export function ConsoleOAuthFlow({
     return mode === 'setup-token' || forceLoginMethod === 'claudeai';
   });
   const [loginWithCodex, setLoginWithCodex] = useState(false);
+  const [loginWithCopilot, setLoginWithCopilot] = useState(false);
   // After a few seconds we suggest the user to copy/paste url if the
   // browser did not open automatically. In this flow we expect the user to
   // copy the code from the browser and paste it in the terminal
@@ -286,6 +289,31 @@ export function ConsoleOAuthFlow({
     }
   }, [setShowPastePrompt, terminal]);
 
+  // Copilot-specific OAuth flow — GitHub device code flow
+  const startCopilotOAuth = useCallback(async () => {
+    try {
+      logEvent('tengu_oauth_copilot_flow_start', {});
+      const copilotTokens = await runCopilotOAuthFlow(async (url, userCode) => {
+        setOAuthStatus({
+          state: 'waiting_for_login',
+          url: `${url}\n  Enter code: ${userCode}`,
+        });
+        setTimeout(setShowPastePrompt, 3000, true);
+      });
+      saveCopilotOAuthTokens(copilotTokens);
+      switchProvider('copilot');
+      logEvent('tengu_oauth_copilot_success', {});
+      setOAuthStatus({ state: 'success' });
+      void sendNotification({ message: 'Copilot login successful', notificationType: 'auth_success' }, terminal);
+    } catch (err) {
+      const msg = (err as Error).message;
+      logEvent('tengu_oauth_copilot_error', {
+        error: msg as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+      });
+      setOAuthStatus({ state: 'error', message: msg, toRetry: { state: 'idle' } });
+    }
+  }, [setShowPastePrompt, terminal]);
+
   const pendingOAuthStartRef = useRef(false);
   useEffect(() => {
     if (oauthStatus.state === 'ready_to_start' && !pendingOAuthStartRef.current) {
@@ -295,6 +323,11 @@ export function ConsoleOAuthFlow({
           void startCodexOAuth_0();
           pendingOAuthStartRef_0.current = false;
         }, startCodexOAuth, pendingOAuthStartRef);
+      } else if (loginWithCopilot) {
+        process.nextTick((startCopilotOAuth_0: () => Promise<void>, pendingOAuthStartRef_0: React.MutableRefObject<boolean>) => {
+          void startCopilotOAuth_0();
+          pendingOAuthStartRef_0.current = false;
+        }, startCopilotOAuth, pendingOAuthStartRef);
       } else {
         process.nextTick((startOAuth_0: () => Promise<void>, pendingOAuthStartRef_0: React.MutableRefObject<boolean>) => {
           void startOAuth_0();
@@ -302,7 +335,7 @@ export function ConsoleOAuthFlow({
         }, startOAuth, pendingOAuthStartRef);
       }
     }
-  }, [oauthStatus.state, startOAuth, startCodexOAuth, loginWithCodex]);
+  }, [oauthStatus.state, startOAuth, startCodexOAuth, startCopilotOAuth, loginWithCodex, loginWithCopilot]);
 
   // Auto-exit for setup-token mode
   useEffect(() => {
@@ -357,7 +390,7 @@ export function ConsoleOAuthFlow({
             </Box>
           </Box>}
       <Box paddingLeft={1} flexDirection="column" gap={1}>
-        <OAuthStatusMessage oauthStatus={oauthStatus} mode={mode} startingMessage={startingMessage} forcedMethodMessage={forcedMethodMessage} showPastePrompt={showPastePrompt} pastedCode={pastedCode} setPastedCode={setPastedCode} cursorOffset={cursorOffset} setCursorOffset={setCursorOffset} textInputColumns={textInputColumns} handleSubmitCode={handleSubmitCode} setOAuthStatus={setOAuthStatus} setLoginWithClaudeAi={setLoginWithClaudeAi} setLoginWithCodex={setLoginWithCodex} />
+        <OAuthStatusMessage oauthStatus={oauthStatus} mode={mode} startingMessage={startingMessage} forcedMethodMessage={forcedMethodMessage} showPastePrompt={showPastePrompt} pastedCode={pastedCode} setPastedCode={setPastedCode} cursorOffset={cursorOffset} setCursorOffset={setCursorOffset} textInputColumns={textInputColumns} handleSubmitCode={handleSubmitCode} setOAuthStatus={setOAuthStatus} setLoginWithClaudeAi={setLoginWithClaudeAi} setLoginWithCodex={setLoginWithCodex} setLoginWithCopilot={setLoginWithCopilot} />
       </Box>
     </Box>;
 }
@@ -376,9 +409,10 @@ type OAuthStatusMessageProps = {
   setOAuthStatus: (status: OAuthStatus) => void;
   setLoginWithClaudeAi: (value: boolean) => void;
   setLoginWithCodex: (value: boolean) => void;
+  setLoginWithCopilot: (value: boolean) => void;
 };
 function OAuthStatusMessage(t0) {
-  const $ = _c(52);
+  const $ = _c(53);
   const {
     oauthStatus,
     mode,
@@ -393,7 +427,8 @@ function OAuthStatusMessage(t0) {
     handleSubmitCode,
     setOAuthStatus,
     setLoginWithClaudeAi,
-    setLoginWithCodex
+    setLoginWithCodex,
+    setLoginWithCopilot
   } = t0;
   switch (oauthStatus.state) {
     case "idle":
@@ -442,13 +477,16 @@ function OAuthStatusMessage(t0) {
           }, {
             label: <Text>OpenAI Codex account ·{" "}<Text dimColor={true}>ChatGPT Plus/Pro subscription</Text>{"\n"}</Text>,
             value: "codex"
+          }, {
+            label: <Text>GitHub Copilot account ·{" "}<Text dimColor={true}>Copilot Individual/Business/Enterprise</Text>{"\n"}</Text>,
+            value: "copilot"
           }];
           $[5] = t6;
         } else {
           t6 = $[5];
         }
         let t7;
-        if ($[6] !== setLoginWithClaudeAi || $[7] !== setOAuthStatus || $[8] !== setLoginWithCodex) {
+        if ($[6] !== setLoginWithClaudeAi || $[7] !== setOAuthStatus || $[8] !== setLoginWithCodex || $[9] !== setLoginWithCopilot) {
           t7 = <Box><Select options={t6} onChange={value_0 => {
               if (value_0 === "platform") {
                 logEvent("tengu_oauth_platform_selected", {});
@@ -458,10 +496,18 @@ function OAuthStatusMessage(t0) {
               } else if (value_0 === "codex") {
                 logEvent("tengu_oauth_codex_selected", {});
                 setLoginWithCodex(true);
+                setLoginWithCopilot(false);
+                setLoginWithClaudeAi(false);
+                setOAuthStatus({ state: "ready_to_start" });
+              } else if (value_0 === "copilot") {
+                logEvent("tengu_oauth_copilot_selected", {});
+                setLoginWithCopilot(true);
+                setLoginWithCodex(false);
                 setLoginWithClaudeAi(false);
                 setOAuthStatus({ state: "ready_to_start" });
               } else {
                 setLoginWithCodex(false);
+                setLoginWithCopilot(false);
                 setOAuthStatus({
                   state: "ready_to_start"
                 });
@@ -477,25 +523,26 @@ function OAuthStatusMessage(t0) {
           $[6] = setLoginWithClaudeAi;
           $[7] = setOAuthStatus;
           $[8] = setLoginWithCodex;
-          $[9] = t7;
+          $[9] = setLoginWithCopilot;
+          $[10] = t7;
         } else {
-          t7 = $[9];
+          t7 = $[10];
         }
         let t8;
-        if ($[10] !== t2 || $[11] !== t7) {
+        if ($[11] !== t2 || $[12] !== t7) {
           t8 = <Box flexDirection="column" gap={1} marginTop={1}>{t2}{t3}{t7}</Box>;
-          $[10] = t2;
-          $[11] = t7;
-          $[12] = t8;
+          $[11] = t2;
+          $[12] = t7;
+          $[13] = t8;
         } else {
-          t8 = $[12];
+          t8 = $[13];
         }
         return t8;
       }
     case "platform_setup":
       {
         let t1;
-        if ($[13] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[15] === Symbol.for("react.memo_cache_sentinel")) {
           t1 = <Text bold={true}>Using 3rd-party platforms</Text>;
           $[13] = t1;
         } else {
@@ -503,166 +550,166 @@ function OAuthStatusMessage(t0) {
         }
         let t2;
         let t3;
-        if ($[14] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[15] === Symbol.for("react.memo_cache_sentinel")) {
           t2 = <Text>Claude Code supports Amazon Bedrock, Microsoft Foundry, and Vertex AI. Set the required environment variables, then restart Claude Code.</Text>;
           t3 = <Text>If you are part of an enterprise organization, contact your administrator for setup instructions.</Text>;
-          $[14] = t2;
-          $[15] = t3;
+          $[15] = t2;
+          $[16] = t3;
         } else {
-          t2 = $[14];
-          t3 = $[15];
+          t2 = $[15];
+          t3 = $[16];
         }
         let t4;
-        if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[17] === Symbol.for("react.memo_cache_sentinel")) {
           t4 = <Text bold={true}>Documentation:</Text>;
-          $[16] = t4;
+          $[17] = t4;
         } else {
-          t4 = $[16];
+          t4 = $[17];
         }
         let t5;
-        if ($[17] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[18] === Symbol.for("react.memo_cache_sentinel")) {
           t5 = <Text>· Amazon Bedrock:{" "}<Link url="https://code.claude.com/docs/en/amazon-bedrock">https://code.claude.com/docs/en/amazon-bedrock</Link></Text>;
-          $[17] = t5;
+          $[18] = t5;
         } else {
-          t5 = $[17];
+          t5 = $[18];
         }
         let t6;
-        if ($[18] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[19] === Symbol.for("react.memo_cache_sentinel")) {
           t6 = <Text>· Microsoft Foundry:{" "}<Link url="https://code.claude.com/docs/en/microsoft-foundry">https://code.claude.com/docs/en/microsoft-foundry</Link></Text>;
-          $[18] = t6;
+          $[19] = t6;
         } else {
-          t6 = $[18];
+          t6 = $[19];
         }
         let t7;
-        if ($[19] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[20] === Symbol.for("react.memo_cache_sentinel")) {
           t7 = <Box flexDirection="column" marginTop={1}>{t4}{t5}{t6}<Text>· Vertex AI:{" "}<Link url="https://code.claude.com/docs/en/google-vertex-ai">https://code.claude.com/docs/en/google-vertex-ai</Link></Text></Box>;
-          $[19] = t7;
+          $[20] = t7;
         } else {
-          t7 = $[19];
+          t7 = $[20];
         }
         let t8;
-        if ($[20] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[21] === Symbol.for("react.memo_cache_sentinel")) {
           t8 = <Box flexDirection="column" gap={1} marginTop={1}>{t1}<Box flexDirection="column" gap={1}>{t2}{t3}{t7}<Box marginTop={1}><Text dimColor={true}>Press <Text bold={true}>Enter</Text> to go back to login options.</Text></Box></Box></Box>;
-          $[20] = t8;
+          $[21] = t8;
         } else {
-          t8 = $[20];
+          t8 = $[21];
         }
         return t8;
       }
     case "waiting_for_login":
       {
         let t1;
-        if ($[21] !== forcedMethodMessage) {
+        if ($[22] !== forcedMethodMessage) {
           t1 = forcedMethodMessage && <Box><Text dimColor={true}>{forcedMethodMessage}</Text></Box>;
-          $[21] = forcedMethodMessage;
-          $[22] = t1;
+          $[22] = forcedMethodMessage;
+          $[23] = t1;
         } else {
-          t1 = $[22];
+          t1 = $[23];
         }
         let t2;
-        if ($[23] !== showPastePrompt) {
+        if ($[24] !== showPastePrompt) {
           t2 = !showPastePrompt && <Box><Spinner /><Text>Opening browser to sign in…</Text></Box>;
-          $[23] = showPastePrompt;
-          $[24] = t2;
+          $[24] = showPastePrompt;
+          $[25] = t2;
         } else {
-          t2 = $[24];
+          t2 = $[25];
         }
         let t3;
-        if ($[25] !== cursorOffset || $[26] !== handleSubmitCode || $[27] !== oauthStatus.url || $[28] !== pastedCode || $[29] !== setCursorOffset || $[30] !== setPastedCode || $[31] !== showPastePrompt || $[32] !== textInputColumns) {
+        if ($[26] !== cursorOffset || $[27] !== handleSubmitCode || $[28] !== oauthStatus.url || $[29] !== pastedCode || $[30] !== setCursorOffset || $[31] !== setPastedCode || $[32] !== showPastePrompt || $[33] !== textInputColumns) {
           t3 = showPastePrompt && <Box><Text>{PASTE_HERE_MSG}</Text><TextInput value={pastedCode} onChange={setPastedCode} onSubmit={value => handleSubmitCode(value, oauthStatus.url)} cursorOffset={cursorOffset} onChangeCursorOffset={setCursorOffset} columns={textInputColumns} mask="*" /></Box>;
-          $[25] = cursorOffset;
-          $[26] = handleSubmitCode;
-          $[27] = oauthStatus.url;
-          $[28] = pastedCode;
-          $[29] = setCursorOffset;
-          $[30] = setPastedCode;
-          $[31] = showPastePrompt;
-          $[32] = textInputColumns;
-          $[33] = t3;
+          $[26] = cursorOffset;
+          $[27] = handleSubmitCode;
+          $[28] = oauthStatus.url;
+          $[29] = pastedCode;
+          $[30] = setCursorOffset;
+          $[31] = setPastedCode;
+          $[32] = showPastePrompt;
+          $[33] = textInputColumns;
+          $[34] = t3;
         } else {
-          t3 = $[33];
+          t3 = $[34];
         }
         let t4;
-        if ($[34] !== t1 || $[35] !== t2 || $[36] !== t3) {
+        if ($[35] !== t1 || $[36] !== t2 || $[37] !== t3) {
           t4 = <Box flexDirection="column" gap={1}>{t1}{t2}{t3}</Box>;
-          $[34] = t1;
-          $[35] = t2;
-          $[36] = t3;
-          $[37] = t4;
+          $[35] = t1;
+          $[36] = t2;
+          $[37] = t3;
+          $[38] = t4;
         } else {
-          t4 = $[37];
+          t4 = $[38];
         }
         return t4;
       }
     case "creating_api_key":
       {
         let t1;
-        if ($[38] === Symbol.for("react.memo_cache_sentinel")) {
-          t1 = <Box flexDirection="column" gap={1}><Box><Spinner /><Text>Creating API key for Claude Code…</Text></Box></Box>;
-          $[38] = t1;
-        } else {
-          t1 = $[38];
-        }
-        return t1;
-      }
-    case "about_to_retry":
-      {
-        let t1;
         if ($[39] === Symbol.for("react.memo_cache_sentinel")) {
-          t1 = <Box flexDirection="column" gap={1}><Text color="permission">Retrying…</Text></Box>;
+          t1 = <Box flexDirection="column" gap={1}><Box><Spinner /><Text>Creating API key for Claude Code…</Text></Box></Box>;
           $[39] = t1;
         } else {
           t1 = $[39];
         }
         return t1;
       }
+    case "about_to_retry":
+      {
+        let t1;
+        if ($[40] === Symbol.for("react.memo_cache_sentinel")) {
+          t1 = <Box flexDirection="column" gap={1}><Text color="permission">Retrying…</Text></Box>;
+          $[40] = t1;
+        } else {
+          t1 = $[40];
+        }
+        return t1;
+      }
     case "success":
       {
         let t1;
-        if ($[40] !== mode || $[41] !== oauthStatus.token) {
+        if ($[41] !== mode || $[42] !== oauthStatus.token) {
           t1 = mode === "setup-token" && oauthStatus.token ? null : <>{getOauthAccountInfo()?.emailAddress ? <Text dimColor={true}>Logged in as{" "}<Text>{getOauthAccountInfo()?.emailAddress}</Text></Text> : null}<Text color="success">Login successful. Press <Text bold={true}>Enter</Text> to continue…</Text></>;
-          $[40] = mode;
-          $[41] = oauthStatus.token;
-          $[42] = t1;
+          $[41] = mode;
+          $[42] = oauthStatus.token;
+          $[43] = t1;
         } else {
-          t1 = $[42];
+          t1 = $[43];
         }
         let t2;
-        if ($[43] !== t1) {
+        if ($[44] !== t1) {
           t2 = <Box flexDirection="column">{t1}</Box>;
-          $[43] = t1;
-          $[44] = t2;
+          $[44] = t1;
+          $[45] = t2;
         } else {
-          t2 = $[44];
+          t2 = $[45];
         }
         return t2;
       }
     case "error":
       {
         let t1;
-        if ($[45] !== oauthStatus.message) {
+        if ($[46] !== oauthStatus.message) {
           t1 = <Text color="error">OAuth error: {oauthStatus.message}</Text>;
-          $[45] = oauthStatus.message;
-          $[46] = t1;
+          $[46] = oauthStatus.message;
+          $[47] = t1;
         } else {
-          t1 = $[46];
+          t1 = $[47];
         }
         let t2;
-        if ($[47] !== oauthStatus.toRetry) {
+        if ($[48] !== oauthStatus.toRetry) {
           t2 = oauthStatus.toRetry && <Box marginTop={1}><Text color="permission">Press <Text bold={true}>Enter</Text> to retry.</Text></Box>;
-          $[47] = oauthStatus.toRetry;
-          $[48] = t2;
+          $[48] = oauthStatus.toRetry;
+          $[49] = t2;
         } else {
-          t2 = $[48];
+          t2 = $[49];
         }
         let t3;
-        if ($[49] !== t1 || $[50] !== t2) {
+        if ($[50] !== t1 || $[51] !== t2) {
           t3 = <Box flexDirection="column" gap={1}>{t1}{t2}</Box>;
-          $[49] = t1;
-          $[50] = t2;
-          $[51] = t3;
+          $[50] = t1;
+          $[51] = t2;
+          $[52] = t3;
         } else {
-          t3 = $[51];
+          t3 = $[52];
         }
         return t3;
       }

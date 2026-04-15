@@ -175,6 +175,24 @@ export const init = memoize(async (): Promise<void> => {
       })
     }
 
+    // Initialize external skills (fire-and-forget - clones default repos if not present)
+    // This runs in background and doesn't block startup
+    if (!isEnvTruthy(process.env.SKIP_EXTERNAL_SKILLS)) {
+      void (async () => {
+        try {
+          const { ensureDefaultSkillsInstalled } = await import(
+            '../skills/externalSkills.js'
+          )
+          await ensureDefaultSkillsInstalled()
+          logForDebugging('[init] External skills initialized')
+        } catch (err) {
+          logForDebugging(
+            `[init] External skills initialization failed: ${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
+      })()
+    }
+
     logForDiagnosticsNoPII('info', 'init_completed', {
       duration_ms: Date.now() - initStartTime,
     })

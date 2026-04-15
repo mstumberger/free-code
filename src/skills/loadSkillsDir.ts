@@ -63,11 +63,16 @@ import { isRestrictedToPluginOnly } from '../utils/settings/pluginOnlyPolicy.js'
 import { HooksSchema, type HooksSettings } from '../utils/settings/types.js'
 import { createSignal } from '../utils/signal.js'
 import { registerMCPSkillBuilders } from './mcpSkillBuilders.js'
+import { getAvailableRepos, getRepoSkillsDir } from './externalSkills.js'
 
 export type LoadedFrom =
   | 'commands_DEPRECATED'
   | 'skills'
   | 'plugin'
+  | 'external'
+  | 'managed'
+  | 'bundled'
+  | 'mcp'
   | 'managed'
   | 'bundled'
   | 'mcp'
@@ -641,8 +646,13 @@ export const getSkillDirCommands = memoize(
     const managedSkillsDir = join(getManagedFilePath(), '.claude', 'skills')
     const projectSkillsDirs = getProjectDirsUpToHome('skills', cwd)
 
+    // Get external skills directories from installed repos
+    const externalSkillDirs = getAvailableRepos()
+      .map(repo => getRepoSkillsDir(repo))
+      .filter(dir => dir.length > 0)
+
     logForDebugging(
-      `Loading skills from: managed=${managedSkillsDir}, user=${userSkillsDir}, project=[${projectSkillsDirs.join(', ')}]`,
+      `Loading skills from: managed=${managedSkillsDir}, user=${userSkillsDir}, project=[${projectSkillsDirs.join(', ')}], external=[${externalSkillDirs.join(', ')}]`,
     )
 
     // Load from additional directories (--add-dir)
@@ -674,13 +684,14 @@ export const getSkillDirCommands = memoize(
       return additionalSkillsNested.flat().map(s => s.skill)
     }
 
-    // Load from /skills/ directories, additional dirs, and legacy /commands/ in parallel
+    // Load from /skills/ directories, additional dirs, external repos, and legacy /commands/ in parallel
     // (all independent — different directories, no shared state)
     const [
       managedSkills,
       userSkills,
       projectSkillsNested,
       additionalSkillsNested,
+      externalSkillsNested,
       legacyCommands,
     ] = await Promise.all([
       isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_POLICY_SKILLS)
@@ -706,6 +717,14 @@ export const getSkillDirCommands = memoize(
             ),
           )
         : Promise.resolve([]),
+      // External skill repos
+      projectSettingsEnabled && !skillsLocked
+        ? Promise.all(
+            externalSkillDirs.map(dir =>
+              loadSkillsFromSkillsDir(dir, 'external'),
+            ),
+          )
+        : Promise.resolve([]),
       // Legacy commands-as-skills goes through markdownConfigLoader with
       // subdir='commands', which our agents-only guard there skips. Block
       // here when skills are locked — these ARE skills, regardless of the
@@ -719,6 +738,7 @@ export const getSkillDirCommands = memoize(
       ...userSkills,
       ...projectSkillsNested.flat(),
       ...additionalSkillsNested.flat(),
+      ...externalSkillsNested.flat(),
       ...legacyCommands,
     ]
 

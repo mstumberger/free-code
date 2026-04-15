@@ -33,6 +33,8 @@ import {
 } from './model.js'
 import { has1mContext } from '../context.js'
 import { getGlobalConfig } from '../config.js'
+import { isCopilotSubscriber } from '../auth.js'
+import { getCachedCopilotModelOptions } from '../../services/api/copilot-fetch-adapter.js'
 
 // @[MODEL LAUNCH]: Update all the available and default model option strings below.
 
@@ -313,6 +315,14 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
       getSonnet46Option(),
       getSonnet46_1MOption(),
       getHaiku45Option(),
+    ]
+  }
+
+  // Copilot subscribers get models fetched from the Copilot API
+  if (isCopilotSubscriber()) {
+    return [
+      getDefaultOptionForUser(fastMode),
+      ...getCachedCopilotModelOptions(),
     ]
   }
 

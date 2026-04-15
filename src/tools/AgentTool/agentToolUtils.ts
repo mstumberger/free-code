@@ -533,6 +533,9 @@ export async function runAsyncAgentLifecycle({
     worktreeBranch?: string
   }>
 }): Promise<void> {
+  const { logForDebugging } = await import('src/utils/debug.js')
+  logForDebugging(`[Agent] Starting async agent lifecycle for ${taskId} with description: ${description}`)
+
   let stopSummarization: (() => void) | undefined
   const agentMessages: MessageType[] = []
   try {

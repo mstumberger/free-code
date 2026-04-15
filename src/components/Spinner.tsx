@@ -8,6 +8,7 @@ import { feature } from 'bun:bundle';
 import { getKairosActive, getUserMsgOptIn } from '../bootstrap/state.js';
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics/growthbook.js';
 import { isEnvTruthy } from '../utils/envUtils.js';
+import { getAPIProvider, getProviderDisplayName } from '../utils/model/providers.js';
 import { count } from '../utils/array.js';
 import sample from 'lodash-es/sample.js';
 import { formatDuration, formatNumber, formatSecondsShort } from '../utils/format.js';
@@ -449,7 +450,7 @@ function _temp4() {
   return sample(getSpinnerVerbs()) ?? "Working";
 }
 export function BriefIdleStatus() {
-  const $ = _c(9);
+  const $ = _c(12);
   const connStatus = useAppState(_temp7);
   const runningCount = useAppState(_temp8);
   const {
@@ -459,7 +460,9 @@ export function BriefIdleStatus() {
   const connText = connStatus === "reconnecting" ? "Reconnecting\u2026" : "Disconnected";
   const leftText = showConnWarning ? connText : "";
   const rightText = runningCount > 0 ? `${runningCount} in background` : "";
-  if (!leftText && !rightText) {
+  const apiProvider = getAPIProvider();
+  const providerTag = apiProvider !== 'firstParty' ? getProviderDisplayName(apiProvider) : "";
+  if (!leftText && !rightText && !providerTag) {
     let t0;
     if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
       t0 = <Box height={2} />;
@@ -469,7 +472,7 @@ export function BriefIdleStatus() {
     }
     return t0;
   }
-  const pad = Math.max(1, columns - 2 - stringWidth(leftText) - stringWidth(rightText));
+  const pad = Math.max(1, columns - 2 - stringWidth(leftText) - stringWidth(rightText) - (providerTag ? stringWidth(providerTag) + 3 : 0));
   let t0;
   if ($[1] !== leftText) {
     t0 = leftText ? <Text color="error">{leftText}</Text> : null;
@@ -487,14 +490,23 @@ export function BriefIdleStatus() {
   } else {
     t1 = $[5];
   }
-  let t2;
-  if ($[6] !== t0 || $[7] !== t1) {
-    t2 = <Box marginTop={1} paddingLeft={2}><Text>{t0}{t1}</Text></Box>;
-    $[6] = t0;
-    $[7] = t1;
-    $[8] = t2;
+  let t1b;
+  if ($[6] !== providerTag) {
+    t1b = providerTag ? <><Text>{" · "}</Text><Text color="cyan" bold>{providerTag}</Text></> : null;
+    $[6] = providerTag;
+    $[7] = t1b;
   } else {
-    t2 = $[8];
+    t1b = $[7];
+  }
+  let t2;
+  if ($[8] !== t0 || $[9] !== t1 || $[10] !== t1b) {
+    t2 = <Box marginTop={1} paddingLeft={2}><Text>{t0}{t1}{t1b}</Text></Box>;
+    $[8] = t0;
+    $[9] = t1;
+    $[10] = t1b;
+    $[11] = t2;
+  } else {
+    t2 = $[11];
   }
   return t2;
 }

@@ -42,9 +42,32 @@ export async function validateModel(
   }
 
   // Check if it's a known Codex/OpenAI model (skip Anthropic API validation)
-  const { isCodexSubscriber } = await import('../auth.js')
+  const { isCodexSubscriber, isCopilotSubscriber, hasCopilotTokens } = await import('../auth.js')
   const { isCodexModel } = await import('../../services/api/codex-fetch-adapter.js')
   if (isCodexSubscriber() && isCodexModel(normalizedModel)) {
+    validModelCache.set(normalizedModel, true)
+    return { valid: true }
+  }
+
+  // Check if it's a known Copilot model (skip Anthropic API validation)
+  // Also auto-switch to Copilot provider if user has tokens but hasn't switched yet
+  const { isCopilotModel } = await import('../../services/api/copilot-fetch-adapter.js')
+  if (hasCopilotTokens() && isCopilotModel(normalizedModel)) {
+    if (!isCopilotSubscriber()) {
+      const { switchProvider } = await import('./providers.js')
+      switchProvider('copilot')
+    }
+    validModelCache.set(normalizedModel, true)
+    return { valid: true }
+  }
+
+  // Check if it looks like a non-Anthropic model and we have Copilot tokens
+  // (e.g., grok-code-fast-1, gemini-2.5-pro, etc.)
+  if (hasCopilotTokens() && !normalizedModel.includes('claude')) {
+    if (!isCopilotSubscriber()) {
+      const { switchProvider } = await import('./providers.js')
+      switchProvider('copilot')
+    }
     validModelCache.set(normalizedModel, true)
     return { valid: true }
   }

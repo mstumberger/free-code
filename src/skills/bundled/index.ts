@@ -11,6 +11,16 @@ import { registerSkillifySkill } from './skillify.js'
 import { registerStuckSkill } from './stuck.js'
 import { registerUpdateConfigSkill } from './updateConfig.js'
 import { registerVerifySkill } from './verify.js'
+import { registerExternalSkillsSkill } from './externalSkills.js'
+
+// ── v3.0 skills ──
+import { registerSpeedrunSkill } from './speedrun.js'
+import { registerYoloSkill } from './yolo.js'
+import { registerArchitectSkill } from './architect.js'
+import { registerGhostSkill } from './ghost.js'
+import { registerRescueSkill } from './rescue.js'
+import { registerContextBombSkill } from './contextBomb.js'
+import { registerPreflightSkill } from './preflight.js'
 
 /**
  * Initialize all bundled skills.
@@ -22,6 +32,17 @@ import { registerVerifySkill } from './verify.js'
  * 3. Import and call that function here
  */
 export function initBundledSkills(): void {
+  registerExternalSkillsSkill()
+
+  // ── v3.0 skills ──
+  registerSpeedrunSkill()
+  registerYoloSkill()
+  registerArchitectSkill()
+  registerGhostSkill()
+  registerRescueSkill()
+  registerContextBombSkill()
+  registerPreflightSkill()
+
   registerUpdateConfigSkill()
   registerKeybindingsSkill()
   registerVerifySkill()
